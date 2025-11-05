@@ -1,0 +1,61 @@
+{
+  "name": "MDA_setting",
+  "input_dir": "\\\\quantimb.eecs.yorku.ca\\data0\\shared\\Manuals_and_Documentations\\Quantimb-Bio\\Lionheart\\MDA-MB-231 cell line- Tracking tests\\250719_125759_MDA-MB-231- DOX cytotoxicity-12 well plate- 10x -2025.07.19- after 36 hr\\250719_125759_Plate 1",
+  "selected_groups": [
+    "A1_1_10",
+    "A1_1_12",
+    "A1_1_15",
+    "A1_1_17",
+    "A1_2_13"
+  ],
+  "images_per_group": 5,
+  "groups_to_use": 200,
+  "assigned_rel": [
+    "a1_03_1_10_bright field-high contrast_001.tif",
+    "a1_03_1_10_bright field-high contrast_015.tif",
+    "a1_03_1_10_bright field-high contrast_029.tif",
+    "a1_03_1_10_bright field-high contrast_044.tif",
+    "a1_03_1_10_bright field-high contrast_058.tif",
+    "a1_03_1_12_bright field-high contrast_001.tif",
+    "a1_03_1_12_bright field-high contrast_015.tif",
+    "a1_03_1_12_bright field-high contrast_029.tif",
+    "a1_03_1_12_bright field-high contrast_044.tif",
+    "a1_03_1_12_bright field-high contrast_058.tif",
+    "a1_03_1_15_bright field-high contrast_001.tif",
+    "a1_03_1_15_bright field-high contrast_015.tif",
+    "a1_03_1_15_bright field-high contrast_029.tif",
+    "a1_03_1_15_bright field-high contrast_044.tif",
+    "a1_03_1_15_bright field-high contrast_058.tif",
+    "a1_03_1_17_bright field-high contrast_001.tif",
+    "a1_03_1_17_bright field-high contrast_015.tif",
+    "a1_03_1_17_bright field-high contrast_029.tif",
+    "a1_03_1_17_bright field-high contrast_044.tif",
+    "a1_03_1_17_bright field-high contrast_058.tif",
+    "a1_03_2_13_bright field-high contrast_001.tif",
+    "a1_03_2_13_bright field-high contrast_015.tif",
+    "a1_03_2_13_bright field-high contrast_029.tif",
+    "a1_03_2_13_bright field-high contrast_044.tif",
+    "a1_03_2_13_bright field-high contrast_058.tif"
+  ],
+  "total_users": 2,
+  "user_no": 2,
+  "shard_rel": [
+    "a1_03_1_10_bright field-high contrast_044.tif",
+    "a1_03_1_10_bright field-high contrast_058.tif",
+    "a1_03_1_12_bright field-high contrast_001.tif",
+    "a1_03_1_12_bright field-high contrast_044.tif",
+    "a1_03_1_12_bright field-high contrast_058.tif",
+    "a1_03_1_15_bright field-high contrast_001.tif",
+    "a1_03_1_15_bright field-high contrast_029.tif",
+    "a1_03_1_15_bright field-high contrast_044.tif",
+    "a1_03_1_15_bright field-high contrast_058.tif",
+    "a1_03_1_17_bright field-high contrast_029.tif",
+    "a1_03_2_13_bright field-high contrast_001.tif",
+    "a1_03_2_13_bright field-high contrast_015.tif",
+    "a1_03_2_13_bright field-high contrast_029.tif",
+    "a1_03_2_13_bright field-high contrast_058.tif"
+  ],
+  "done_rel": [
+    "a1_03_1_10_bright field-high contrast_044.tif"
+  ]
+}

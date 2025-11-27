@@ -13,8 +13,7 @@ import re
 
 # ---------------- Constants ----------------
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
-DEFAULT_INPUT_DIR = r"\\quantimb.eecs.yorku.ca\data0\data\QuantimBio\MDA-MB-231_Tracking images\250909_130446_MDAMB-new protocol- Abdullah-cytotoxicity--2025.09.09\250909_130446_Plate 1"
-_CACHE_DIR = os.path.join(os.getcwd(), ".listcache"); os.makedirs(_CACHE_DIR, exist_ok=True)
+DEFAULT_INPUT_DIR = r"\\quantimb.eecs.yorku.ca\data0\data\QuantimBio\MDA-MB-231_Tracking images\averaged_zstack"
 
 
 
@@ -56,21 +55,21 @@ def _pick_groups_even(n_total: int, n_want: int):
 
 
 
-def list_images(p: str) -> List[str]:
+def list_images(folder: str) -> List[str]:
+    """Return a list of image file paths in `folder` (non-recursive)."""
     try:
-        p = os.path.abspath(p); st = os.stat(p)
-        c = os.path.join(_CACHE_DIR, hashlib.sha1(p.encode()).hexdigest()+".json")
-        try:
-            d = json.load(open(c))
-            if d["p"]==p and d["m"]==st.st_mtime_ns and d["i"]==getattr(st,"st_ino",None):
-                pre = p if p.endswith(os.sep) else p+os.sep
-                return [pre+n for n in d["n"]]
-        except: pass
-        n = os.listdir(p); tmp = c+".tmp"
-        json.dump({"p":p,"m":st.st_mtime_ns,"i":getattr(st,"st_ino",None),"n":n}, open(tmp,"w")); os.replace(tmp,c)
-        pre = p if p.endswith(os.sep) else p+os.sep
-        return [pre+x for x in n]
-    except: return []
+        folder = os.path.abspath(folder)
+        if not os.path.isdir(folder):
+            return []
+        
+        images = []
+        with os.scandir(folder) as it:
+            for entry in it:
+                if entry.is_file() and os.path.splitext(entry.name)[1].lower() in IMG_EXTS:
+                    images.append(entry.path)
+        return sorted(images)
+    except Exception:
+        return []
 
 
 

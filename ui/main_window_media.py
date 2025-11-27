@@ -23,12 +23,16 @@ class MediaMixin:
 
     def on_in_changed(self):
         self.input_dir = self.in_edit.text().strip()
+        if hasattr(self, "app_settings"):
+            self.app_settings.setValue("input_dir", self.input_dir)
         self.refresh_image_list()
         # index/labels will refresh on next load
 
     def on_out_changed(self):
         self.output_dir = self.out_edit.text().strip()
         os.makedirs(self.output_dir, exist_ok=True)
+        if hasattr(self, "app_settings"):
+            self.app_settings.setValue("output_dir", self.output_dir)
         if getattr(self, "current_setting", None):
             self._update_shard_mask_coverage()
 
@@ -68,6 +72,13 @@ class MediaMixin:
             self.current_img_path = p; self.load_image(p)
 
     def load_image(self, path: str):
+        # Clear any Z-stack secondary view if the host window implements it
+        if hasattr(self, "_clear_zstack"):
+            try:
+                self._clear_zstack()
+            except Exception:
+                pass
+
         # clear scene / tools state
         self.scene.clear(); self.poly_items.clear(); self.redo_stack.clear()
         self.points.clear(); self.vertex_items.clear(); self.rubber_item = None; self.hover_pos = None
@@ -90,6 +101,8 @@ class MediaMixin:
             qimg = QtGui.QImage(img.data, w, h, img.strides[0], QtGui.QImage.Format.Format_RGB888)
             pm = QtGui.QPixmap.fromImage(qimg)
         self.pixmap_item = self.scene.addPixmap(pm); self.pixmap_item.setZValue(-10)
+        # keep originals for view adjustments
+        self._orig_pm = QtGui.QPixmap(pm)
 
         # empty SAM overlay
         self.sam_overlay_item = QtWidgets.QGraphicsPixmapItem(); self.sam_overlay_item.setZValue(-5)
@@ -106,12 +119,20 @@ class MediaMixin:
             w, h = qimg.width(), qimg.height()
             ptr = qimg.bits(); ptr.setsize(h * w * 3)
             arr = np.frombuffer(ptr, np.uint8).reshape(h, w, 3)
+            self._orig_rgb = arr.copy()
             self.sam_rgb = arr.copy()
             if self.sam_engine is not None:
                 self.sam_engine.set_image(self.sam_rgb)
         except Exception:
             self.sam_rgb = None
+            self._orig_rgb = None
             self.status.showMessage("Failed to prepare image for SAM.")
+
+        # Apply current view sliders (will replace the pixmap we just added)
+        try:
+            self._apply_view_adjustments(update_sam=False)
+        except Exception:
+            pass
 
         # Update nav badges
         self._update_index_label()
@@ -119,8 +140,16 @@ class MediaMixin:
 
     # ---------- View ----------
     def fit_view(self):
-        if self.pixmap_item is None: return
-        self.view.fitInView(self.pixmap_item, QtCore.Qt.AspectRatioMode.KeepAspectRatio)
+        # Fit the whole scene (main + Z-stack if present)
+        if self.scene is None:
+            return
+        rect = self.scene.sceneRect()
+        if rect.isNull() and self.pixmap_item is not None:
+            rect = self.pixmap_item.sceneBoundingRect()
+        if rect.isNull():
+            return
+        self.view.fitInView(rect, QtCore.Qt.AspectRatioMode.KeepAspectRatio)
+
 
     def reset_zoom(self):
         self.view.resetTransform()
@@ -199,9 +228,6 @@ class MediaMixin:
             except ValueError:
                 pass
             self._update_shard_mask_coverage()
-
-
-
 
     # ---------- Navigation backbone ----------
     def _relevant_nav_list(self, include_done: bool = False) -> List[str]:

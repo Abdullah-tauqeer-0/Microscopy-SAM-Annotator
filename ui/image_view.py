@@ -40,6 +40,13 @@ class ImageView(QtWidgets.QGraphicsView):
 
     def __init__(self):
         super().__init__()
+        # Optimization: Use OpenGL viewport if available for faster rendering
+        # try:
+        #     from PyQt6.QtOpenGLWidgets import QOpenGLWidget
+        #     self.setViewport(QOpenGLWidget())
+        # except ImportError:
+        #     pass
+
         self.setRenderHints(QtGui.QPainter.RenderHint.Antialiasing |
                             QtGui.QPainter.RenderHint.SmoothPixmapTransform)
         self.setTransformationAnchor(QtWidgets.QGraphicsView.ViewportAnchor.AnchorUnderMouse)
@@ -97,56 +104,62 @@ class ImageView(QtWidgets.QGraphicsView):
         self.scale(s, s)
 
     def mouseMoveEvent(self, ev: QtGui.QMouseEvent):
-
         # If dragging a movable item, let items handle continuous drag
-        items = self.scene().selectedItems() if self.scene() else []
-        if any(it.flags() & QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIsMovable for it in items):
-            super().mouseMoveEvent(ev); return
+        if self.scene() and any(it.flags() & QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIsMovable for it in self.scene().selectedItems()):
+            super().mouseMoveEvent(ev)
+            return
 
         if self._annotate:
             self.cursorMoved.emit(self.mapToScene(ev.pos()))
+        
         # SAM box rubber-band
         if self.sam_mode == self.SAM_BOX and self._sam_drawing and self._sam_curr_rect is not None:
             pos = self.mapToScene(ev.pos())
             r = QtCore.QRectF(self._sam_start, pos).normalized()
             self._sam_curr_rect.setRect(r)
+        
         super().mouseMoveEvent(ev)
 
     def mousePressEvent(self, ev: QtGui.QMouseEvent):
-
         # If clicking a movable item (e.g., vertex handle), delegate to scene/items
         item = self.itemAt(ev.pos())
         if item and (item.flags() & QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIsMovable):
-            super().mousePressEvent(ev); return
+            super().mousePressEvent(ev)
+            return
 
-        # SAM interactions first if a SAM mode is active
+        # SAM interactions
         if self.sam_mode != self.SAM_NONE and ev.button() == QtCore.Qt.MouseButton.LeftButton:
-            if self.sam_mode == self.SAM_BOX:
-                self._sam_drawing = True
-                self._sam_start = self.mapToScene(ev.pos())
-                self._sam_curr_rect = SamRectItem(QtCore.QRectF(self._sam_start, self._sam_start))
-                self.scene().addItem(self._sam_curr_rect)
-                ev.accept(); return
-            else:
-                # dot
-                pos = self.mapToScene(ev.pos())
-                dot = SamDotItem(pos, positive=(self.sam_mode == self.SAM_DOT_POS))
-                self.scene().addItem(dot)
-                (self.sam_pos if dot.positive else self.sam_neg).append(dot)
-                self.samPromptsChanged.emit()
-                ev.accept(); return
+            self._handle_sam_press(ev)
+            return
 
-        # Insert vertex on Ctrl+LeftClick when in vertex-edit mode
+        # Vertex Edit
         if self._edit_enabled and self._edit_poly and ev.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier and ev.button() == QtCore.Qt.MouseButton.LeftButton:
             self._edit_poly.insertVertexAt(self.mapToScene(ev.pos()))
-            ev.accept(); return
+            ev.accept()
+            return
 
-        # Polygon annotate flow
+        # Polygon Annotate
         if self._annotate and ev.button() == QtCore.Qt.MouseButton.LeftButton:
             self.pointAdded.emit(self.mapToScene(ev.pos()))
-            ev.accept(); return
+            ev.accept()
+            return
 
         super().mousePressEvent(ev)
+
+    def _handle_sam_press(self, ev: QtGui.QMouseEvent):
+        if self.sam_mode == self.SAM_BOX:
+            self._sam_drawing = True
+            self._sam_start = self.mapToScene(ev.pos())
+            self._sam_curr_rect = SamRectItem(QtCore.QRectF(self._sam_start, self._sam_start))
+            self.scene().addItem(self._sam_curr_rect)
+        else:
+            # dot
+            pos = self.mapToScene(ev.pos())
+            dot = SamDotItem(pos, positive=(self.sam_mode == self.SAM_DOT_POS))
+            self.scene().addItem(dot)
+            (self.sam_pos if dot.positive else self.sam_neg).append(dot)
+            self.samPromptsChanged.emit()
+        ev.accept()
 
     def mouseReleaseEvent(self, ev: QtGui.QMouseEvent):
 

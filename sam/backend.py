@@ -4,14 +4,14 @@ from __future__ import annotations
 import os
 from typing import Optional, Tuple
 import numpy as np
-import torch
-
 class SamEngine:
     def __init__(self, model_type: str = "vit_l", checkpoint_path: str = "checkpoints/vit_l_lm.pth", device: Optional[str] = None):
+        # Lazy import to avoid startup lag
         try:
+            import torch
             from segment_anything import sam_model_registry, SamPredictor  # type: ignore
-        except Exception as e:
-            raise ImportError(
+        except ImportError as e:
+             raise ImportError(
                 "Install Segment Anything:\n"
                 "  pip install git+https://github.com/facebookresearch/segment-anything.git"
             ) from e

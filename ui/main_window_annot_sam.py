@@ -8,10 +8,32 @@ from utils.annot_core import segments_intersect, qpath_from_points, is_near
 from annotation.polygon_item import PolyItem
 from annotation.vertices import _make_small_vertex
 
-try:
-    from sam.backend import SamEngine
-except Exception:
-    SamEngine = None
+# Lazy import for SamEngine is now handled inside backend.py, 
+# but we still need to import the class definition if possible, 
+# OR we just import the module and instantiate dynamically.
+# To be safe and avoid top-level torch import, we just import the module wrapper
+# or rely on the fact that we moved imports inside __init__.
+from sam.backend import SamEngine
+
+class SamLoaderThread(QtCore.QThread):
+    """
+    Background thread to load SAM model so the UI doesn't freeze.
+    """
+    loaded = QtCore.pyqtSignal(object, str, str) # engine, model_type, ckpt_path
+    failed = QtCore.pyqtSignal(str)
+
+    def __init__(self, model_type: str, ckpt_path: str, parent=None):
+        super().__init__(parent)
+        self.model_type = model_type
+        self.ckpt_path = ckpt_path
+
+    def run(self):
+        try:
+            # This will trigger the heavy imports (torch, etc.) inside __init__
+            engine = SamEngine(self.model_type, self.ckpt_path)
+            self.loaded.emit(engine, self.model_type, self.ckpt_path)
+        except Exception as e:
+            self.failed.emit(str(e))
 
 
 class AnnotSamMixin:
@@ -165,6 +187,49 @@ class AnnotSamMixin:
         self.rubber_item.setPath(path)
 
     def keyPressEvent(self, ev: QtGui.QKeyEvent):
+        # ---- annotation-specific shortcuts ----
+        if ev.matches(QtGui.QKeySequence.StandardKey.Undo):
+            self.undo()
+            ev.accept()
+            return
+
+        if ev.matches(QtGui.QKeySequence.StandardKey.Redo):
+            self.redo()
+            ev.accept()
+            return
+
+        if ev.key() == QtCore.Qt.Key.Key_Delete:
+            self.delete_selected()
+            ev.accept()
+            return
+
+        if ev.key() == QtCore.Qt.Key.Key_Backspace and self.points:
+            self.points.pop()
+            if self.vertex_items:
+                v = self.vertex_items.pop()
+                self.scene.removeItem(v)
+            self.update_rubber()
+            ev.accept()
+            return
+
+        if ev.key() == QtCore.Qt.Key.Key_Escape:
+            self.cancel_drawing()
+            ev.accept()
+            return
+
+        # ---- safely delegate to next class, only if it has keyPressEvent ----
+        # This avoids "'super' object has no attribute 'keyPressEvent'" crashes.
+        try:
+            nxt = super()
+            handler = getattr(nxt, "keyPressEvent", None)
+            if handler is not None:
+                handler(ev)
+            else:
+                ev.ignore()
+        except Exception:
+            # absolutely ignore any problem here; key just does nothing
+            ev.ignore()
+
         if ev.matches(QtGui.QKeySequence.StandardKey.Undo):
             self.undo(); ev.accept(); return
         if ev.matches(QtGui.QKeySequence.StandardKey.Redo):
@@ -179,6 +244,7 @@ class AnnotSamMixin:
         if ev.key() == QtCore.Qt.Key.Key_Escape:
             self.cancel_drawing(); ev.accept(); return
         super().keyPressEvent(ev)
+
 
     def finish_polygon(self):
         if len(self.points) < 3:
@@ -269,38 +335,89 @@ class AnnotSamMixin:
         )
         if not p: return
         self.sam_ckpt = p
+        if hasattr(self, "app_settings"):
+            self.app_settings.setValue("sam_ckpt", self.sam_ckpt)
         self._build_sam_engine()
 
     def _build_sam_engine(self):
-        if SamEngine is None:
-            QtWidgets.QMessageBox.warning(self, "SAM not available",
-                                          "Install Segment Anything and PyTorch to enable SAM prompts.")
+        # If already loading, ignore
+        if getattr(self, "_sam_loading", False):
             return
+
+        # If we don't have a checkpoint, we can't load
+        if not self.sam_ckpt:
+            return
+
+        want_key = (self.sam_model_type, self.sam_ckpt)
+        if getattr(self, "_sam_loaded", None) == want_key and self.sam_engine is not None:
+            self.status.showMessage("SAM already loaded — reusing engine.")
+            return
+
+        # Start background load
+        self._sam_loading = True
+        self.status.showMessage(f"Loading SAM model ({self.sam_model_type})... please wait.")
+        
+        # Disable SAM tools while loading
+        self.act_sam_box.setEnabled(False)
+        self.act_sam_pos.setEnabled(False)
+        self.act_sam_neg.setEnabled(False)
+
+        self._loader_thread = SamLoaderThread(self.sam_model_type, self.sam_ckpt, self)
+        self._loader_thread.loaded.connect(self._on_sam_engine_ready)
+        self._loader_thread.failed.connect(self._on_sam_engine_failed)
+        self._loader_thread.finished.connect(self._on_loader_finished)
+        self._loader_thread.start()
+
+    def _on_sam_engine_ready(self, engine, mtype, ckpt):
+        self.sam_engine = engine
+        self._sam_loaded = (mtype, ckpt)
+        self.status.showMessage(f"SAM ready on {engine.device} — {mtype}")
+        self.sam_path_edit.setText(ckpt or "")
+        
+        # Re-enable tools
+        self.act_sam_box.setEnabled(True)
+        self.act_sam_pos.setEnabled(True)
+        self.act_sam_neg.setEnabled(True)
+
+        # If we have an image waiting, set it
+        if self.sam_rgb is not None:
+            self._set_image_to_sam(self.sam_rgb)
+
+        # Fix for HFBA: if HFBA is active, give it the predictor now that it's ready
+        if getattr(self, "hfba", None) is not None:
+            try:
+                # self.hfba is the HfbaController; its engine is self.hfba.engine
+                self.hfba.engine.set_sam_predictor(engine.predictor)
+                print("HFBA: SAM predictor injected successfully.")
+            except Exception as e:
+                print(f"HFBA injection failed: {e}")
+
+    def _on_sam_engine_failed(self, err: str):
+        self.sam_engine = None
+        self._sam_loaded = None
+        self.status.showMessage(f"SAM init failed: {err}")
+        QtWidgets.QMessageBox.warning(self, "SAM Error", f"Could not load SAM model:\n{err}")
+
+    def _on_loader_finished(self):
+        self._sam_loading = False
+        self._loader_thread = None
+
+    def _set_image_to_sam(self, img: np.ndarray):
+        if self.sam_engine is None: return
         try:
-            want_key = (self.sam_model_type, self.sam_ckpt or "")
-            if getattr(self, "_sam_loaded", None) == want_key and self.sam_engine is not None:
-                self.status.showMessage("SAM already loaded — reusing engine.")
-            else:
-                self.sam_engine = SamEngine(self.sam_model_type, self.sam_ckpt)
-                self._sam_loaded = want_key
-                self.status.showMessage(f"SAM ready on {self.sam_engine.device} — {self.sam_model_type}")
-                self.sam_path_edit.setText(self.sam_ckpt or "")
-            if self.sam_rgb is not None:
-                img = self.sam_rgb
-                if img.dtype != np.uint8:
-                    if img.dtype == np.uint16 and img.max() > 255:
-                        img = (img >> 8).astype(np.uint8)
-                    else:
-                        img = cv2.normalize(img, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-                if img.ndim == 2:
-                    img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
-                elif img.ndim == 3 and img.shape[2] == 4:
-                    img = img[..., :3]
-                self.sam_engine.set_image(img)
+            # Ensure uint8
+            if img.dtype != np.uint8:
+                if img.dtype == np.uint16 and img.max() > 255:
+                    img = (img >> 8).astype(np.uint8)
+                else:
+                    img = cv2.normalize(img, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+            if img.ndim == 2:
+                img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
+            elif img.ndim == 3 and img.shape[2] == 4:
+                img = img[..., :3]
+            self.sam_engine.set_image(img)
         except Exception as e:
-            self.sam_engine = None
-            self._sam_loaded = None
-            self.status.showMessage(f"SAM init failed: {e}")
+            self.status.showMessage(f"Error setting SAM image: {e}")
 
     def _on_sam_prompts_changed(self):
         self._predict_and_apply(None)  # dots-only

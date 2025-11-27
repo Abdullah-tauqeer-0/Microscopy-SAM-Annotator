@@ -2,3 +2,16 @@
 /annot_masks/
 /checkpoints/
 /annotation/
+
+# Large Data & Files
+averaged_zstack/
+averaged_zstack.zip
+nested_dict.json
+z-stack-analysis.ipynb
+train_data/
+
+# IDE & System
+.vscode/
+.annotsessions/
+__pycache__/
+*.pyc

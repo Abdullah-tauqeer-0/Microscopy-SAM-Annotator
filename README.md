@@ -47,18 +47,6 @@ folder tree:
 │  ├─ main_window_annot_sam.py
 │  ├─ image_view.py
 │  └─ app.py        # creates QApplication and shows MainWindow (not shown here)
-├─ utils/
-│  ├─ annot_core.py
-│  ├─ session_settings.py
-│  ├─ GroupPickerDialog.py
-│  └─ _CheckableCombo.py
-└─ sam/
-   └─ backend.py    # SAM wrapper (class SamEngine)
-```
-
-> Notes
-> • `main.py` imports and runs `ui.app.main()` which should create the Qt application and show the `MainWindow`.
-> • The code references `annotation/polygon_item.py` and `annotation/vertices.py` helper classes for polygon items and vertex handles. Ensure these exist in your project; they provide the editable polygon item and small vertex-markers used by the UI. 
 
 ---
 
